@@ -1,3 +1,6 @@
+<!-- PRIMARY DESIGN SOURCE: prototype/job-tracker-dashboard.html -->
+<!-- The prototype HTML is the authoritative UI reference. All UI work MUST match its layout, -->
+<!-- spacing, typography, and component structure. UI_DESIGN_SYSTEM.md supplements, never overrides. -->
 # Step-by-Step Implementation Roadmap
 
 ## Phase 0: Scaffold & Environment (~2 hours)

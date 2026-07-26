@@ -1,20 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 
-export function TopNav({
-  onSearch,
-  onNew,
-}: {
-  onSearch?: (q: string) => void;
-  onNew?: () => void;
-}) {
-  const [q, setQ] = useState("");
+interface TopNavProps {
+  search: string;
+  onSearch: (q: string) => void;
+}
+
+export function TopNav({ search, onSearch }: TopNavProps) {
   const router = useRouter();
 
   const handleSignOut = async () => {
@@ -31,17 +28,10 @@ export function TopNav({
           <Input
             type="search"
             placeholder="Search applications..."
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              onSearch?.(e.target.value);
-            }}
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
             className="w-[220px] text-sm"
           />
-          <Button onClick={onNew} className="gap-1.5">
-            <Plus className="size-4" />
-            New Application
-          </Button>
           <Button variant="ghost" size="sm" onClick={handleSignOut} title="Sign out">
             <LogOut className="size-4" />
             Sign out
