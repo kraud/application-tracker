@@ -4,14 +4,14 @@
 
 | Package | Version |
 | :--- | :--- |
-| `next` | `14.2.x` |
-| `react` | `18.3.x` |
-| `tailwindcss` | `3.4.x` |
-| `@supabase/supabase-js` | `^2.45` |
-| `@supabase/ssr` | `^0.5` |
-| `@tanstack/react-table` | `^8.20` |
-| `zod` | `^3.23` |
-| `react-hook-form` | `^7.53` |
+| `next` | `16.2.x` |
+| `react` | `19.2.x` |
+| `tailwindcss` | `4.x` |
+| `@supabase/supabase-js` | `^2.110` |
+| `@supabase/ssr` | `^0.12` |
+| `@tanstack/react-table` | `^8.21` |
+| `zod` | `^4.4` |
+| `react-hook-form` | `^7.83` |
 | `vitest` | `^2.1` |
 | `@playwright/test` | `^1.49` |
 | `shadcn/ui` | via `npx shadcn@latest init` |
@@ -50,7 +50,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 src/app/(auth)/login/page.tsx
 src/app/(app)/dashboard/page.tsx
 src/app/(app)/layout.tsx          # auth guard + metrics + table shell
-src/middleware.ts
+src/proxy.ts
 src/app/auth/callback/route.ts     # exchanges code for session, redirects /dashboard
 src/lib/supabase/client.ts
 src/lib/supabase/server.ts

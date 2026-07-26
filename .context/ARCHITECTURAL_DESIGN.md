@@ -127,7 +127,7 @@ Access Control: PostgreSQL Row Level Security (RLS) protects database records an
 | `/dashboard` | Auth-required | Canonical application root. Renders Metrics bar + Applications table + Form drawer. |
 | `/auth/callback` | Public (route handler) | Exchanges OAuth code for session, then redirects to `/dashboard`. |
 
-`middleware.ts` protects `/dashboard` (and any future `/dashboard/*` routes) and redirects unauthenticated users to `/login`.
+`proxy.ts` protects `/dashboard` (and any future `/dashboard/*` routes) and redirects unauthenticated users to `/login`.
 
 ---
 

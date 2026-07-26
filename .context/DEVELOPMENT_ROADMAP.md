@@ -7,7 +7,7 @@
 3. `npx shadcn@latest init` and add components: `button input label select table dialog sheet dropdown-menu badge card sonner form`.
 4. `npm i @supabase/supabase-js @supabase/ssr @tanstack/react-table zod react-hook-form @hookform/resolvers`
 5. `npm i -D vitest @playwright/test`
-6. Populate `lib/supabase/{client,server,admin}.ts` per `IMPLEMENTATION_CONTRACT.md` §3; `middleware.ts` protects `/dashboard`.
+6. Populate `lib/supabase/{client,server,admin}.ts` per `IMPLEMENTATION_CONTRACT.md` §3; `proxy.ts` protects `/dashboard`.
 7. Write `.env.local` from `IMPLEMENTATION_CONTRACT.md` §2 (empty values until Supabase project exists).
 
 ## Phase 1: Supabase Setup (1-2 hours)
