@@ -9,6 +9,7 @@ import {
   type ApplicationMetrics,
 } from "@/lib/validation";
 import { removeApplicationFiles } from "@/lib/storage";
+import { computeMetrics } from "@/lib/metrics";
 
 export async function createApplication(
   input: ApplicationInput,
@@ -141,21 +142,9 @@ export async function getApplicationMetrics(): Promise<ApplicationMetrics> {
 
   if (error) throw error;
 
-  const rows = data ?? [];
-  const t = new Date().toISOString().slice(0, 10);
-
-  return {
-    total: rows.length,
-    interviewing: rows.filter((r) => r.status === "Interviewing").length,
-    offer: rows.filter((r) => r.status === "Offer").length,
-    pendingFollowups: rows.filter(
-      (r) =>
-        r.follow_up_date &&
-        r.follow_up_date <= t &&
-        r.status !== "Offer" &&
-        r.status !== "Rejected",
-    ).length,
-  };
+  const rows = (data ?? []) as { status: string; follow_up_date: string | null }[];
+  const today = new Date().toISOString().slice(0, 10);
+  return computeMetrics(rows, today);
 }
 
 export async function getApplications(): Promise<Application[]> {

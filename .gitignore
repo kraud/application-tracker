@@ -47,6 +47,7 @@ coverage/
 # Playwright
 test-results/
 playwright-report/
+.env.playwright
 
 # Prototyping
 prototype/
