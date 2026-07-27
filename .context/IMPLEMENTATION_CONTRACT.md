@@ -31,7 +31,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 
 # OAuth redirect base URL (used as `${NEXT_PUBLIC_SITE_URL}/auth/callback`)
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
+NEXT_PUBLIC_SITE_URL=http://localhost:3001
 ```
 
 ## 3. Client / Server / Admin Split

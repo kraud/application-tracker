@@ -41,7 +41,7 @@ cp .env.local.example .env.local  # or edit .env.local directly
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The root route redirects to `/dashboard` (authenticated users) or `/login`.
+Open [http://localhost:3001](http://localhost:3001). The root route redirects to `/dashboard` (authenticated users) or `/login`.
 
 ### Available Scripts
 
