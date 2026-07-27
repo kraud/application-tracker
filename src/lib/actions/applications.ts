@@ -34,6 +34,8 @@ export async function createApplication(
       contact_name: parsed.contactName || null,
       contact_email: parsed.contactEmail || null,
       notes: parsed.notes || null,
+      cv_file_path: parsed.cvFilePath ?? null,
+      cover_letter_file_path: parsed.coverLetterFilePath ?? null,
     })
     .select("id")
     .single();
@@ -71,6 +73,8 @@ export async function updateApplication(
   if (parsed.contactEmail !== undefined)
     update.contact_email = parsed.contactEmail || null;
   if (parsed.notes !== undefined) update.notes = parsed.notes || null;
+  if (parsed.cvFilePath !== undefined) update.cv_file_path = parsed.cvFilePath;
+  if (parsed.coverLetterFilePath !== undefined) update.cover_letter_file_path = parsed.coverLetterFilePath;
 
   if (Object.keys(update).length === 0) return;
 

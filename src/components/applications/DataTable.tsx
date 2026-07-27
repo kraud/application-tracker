@@ -29,8 +29,8 @@ interface DataTableProps {
   onDelete: (id: string) => void;
   onStatusChange: (id: string, status: ApplicationStatus) => void;
   onNew: () => void;
+  onFileClick: (appId: string, kind: "cv" | "cover_letter") => void;
 }
-
 export function DataTable({
   data,
   search,
@@ -39,6 +39,7 @@ export function DataTable({
   onDelete,
   onStatusChange,
   onNew,
+  onFileClick,
 }: DataTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -136,16 +137,24 @@ export function DataTable({
           return (
             <div className="flex gap-2">
               {app.cv_file_path && (
-                <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  onClick={() => onFileClick(app.id, "cv")}
+                >
                   <FileText className="size-3.5" />
                   CV
-                </span>
+                </button>
               )}
               {app.cover_letter_file_path && (
-                <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  onClick={() => onFileClick(app.id, "cover_letter")}
+                >
                   <FileText className="size-3.5" />
                   CL
-                </span>
+                </button>
               )}
             </div>
           );
@@ -188,7 +197,7 @@ export function DataTable({
         ),
       },
     ],
-    [onEdit, onDelete, onStatusChange],
+    [onEdit, onDelete, onStatusChange, onFileClick],
   );
 
   const table = useReactTable({

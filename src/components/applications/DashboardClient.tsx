@@ -15,12 +15,18 @@ import {
 import { TopNav } from "@/components/applications/TopNav";
 import { MetricsBar } from "@/components/metrics/MetricsBar";
 import { DataTable } from "@/components/applications/DataTable";
-import { ApplicationSheet } from "@/components/applications/ApplicationSheet";
+import { ApplicationSheet, type FileSelection } from "@/components/applications/ApplicationSheet";
 import {
   createApplication,
   updateApplication,
   deleteApplication,
+  getSignedApplicationFile,
 } from "@/lib/actions/applications";
+import {
+  uploadApplicationFile,
+  deleteApplicationFile,
+  getCurrentUserId,
+} from "@/lib/storage-client";
 import {
   APPLICATION_STATUSES,
   type Application,
@@ -61,12 +67,61 @@ export function DashboardClient({
   }, []);
 
   const handleSave = useCallback(
-    async (input: ApplicationInput) => {
+    async (
+      input: ApplicationInput,
+      files: { cvFile: FileSelection; coverLetterFile: FileSelection },
+    ) => {
+      const userId = await getCurrentUserId();
+      const paths: {
+        cvFilePath?: string | null;
+        coverLetterFilePath?: string | null;
+      } = {};
+
       if (editing) {
         await updateApplication(editing.id, input);
+
+        for (const [kind, sel] of [
+          ["cv", files.cvFile],
+          ["cover_letter", files.coverLetterFile],
+        ] as const) {
+          const pathKey =
+            kind === "cv" ? "cvFilePath" : "coverLetterFilePath";
+          if (sel instanceof File) {
+            const path = await uploadApplicationFile(
+              userId,
+              editing.id,
+              kind,
+              sel,
+            );
+            paths[pathKey] = path;
+          } else if (sel === "remove") {
+            await deleteApplicationFile(userId, editing.id, kind).catch(
+              () => {},
+            );
+            paths[pathKey] = null;
+          }
+        }
+        if (Object.keys(paths).length > 0) {
+          await updateApplication(editing.id, paths);
+        }
         toast.success("Application updated");
       } else {
-        await createApplication(input);
+        const { id } = await createApplication(input);
+
+        for (const [kind, sel] of [
+          ["cv", files.cvFile],
+          ["cover_letter", files.coverLetterFile],
+        ] as const) {
+          const pathKey =
+            kind === "cv" ? "cvFilePath" : "coverLetterFilePath";
+          if (sel instanceof File) {
+            const path = await uploadApplicationFile(userId, id, kind, sel);
+            paths[pathKey] = path;
+          }
+        }
+        if (Object.keys(paths).length > 0) {
+          await updateApplication(id, paths);
+        }
         toast.success("Application created");
       }
       startTransition(() => router.refresh());
@@ -89,6 +144,18 @@ export function DashboardClient({
       startTransition(() => router.refresh());
     },
     [router],
+  );
+
+  const handleFileClick = useCallback(
+    async (appId: string, kind: "cv" | "cover_letter") => {
+      try {
+        const { url } = await getSignedApplicationFile(appId, kind);
+        window.open(url, "_blank");
+      } catch {
+        toast.error("Could not open file");
+      }
+    },
+    [],
   );
 
   return (
@@ -126,6 +193,7 @@ export function DashboardClient({
           onDelete={handleDelete}
           onStatusChange={handleStatusChange}
           onNew={openNew}
+          onFileClick={handleFileClick}
         />
 
         <ApplicationSheet

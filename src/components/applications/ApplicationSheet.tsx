@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { X } from "lucide-react";
+import { X, XCircle } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -34,11 +35,16 @@ import {
   type Application,
 } from "@/lib/validation";
 
+export type FileSelection = File | "remove" | undefined;
+
 interface ApplicationSheetProps {
   open: boolean;
   editing: Application | null;
   onClose: () => void;
-  onSave: (input: ApplicationInput) => Promise<void>;
+  onSave: (
+    input: ApplicationInput,
+    files: { cvFile: FileSelection; coverLetterFile: FileSelection },
+  ) => Promise<void>;
 }
 
 export function ApplicationSheet({
@@ -62,7 +68,12 @@ export function ApplicationSheet({
     },
   });
 
+  const [cvFile, setCvFile] = useState<FileSelection>(undefined);
+  const [coverLetterFile, setCoverLetterFile] = useState<FileSelection>(undefined);
+
   useEffect(() => {
+    setCvFile(undefined);
+    setCoverLetterFile(undefined);
     if (editing) {
       form.reset({
         company: editing.company,
@@ -99,15 +110,151 @@ export function ApplicationSheet({
   }, [onClose]);
 
   const onSubmit = async (input: ApplicationInput) => {
-    await onSave(input);
+    await onSave(input, { cvFile, coverLetterFile });
     onClose();
   };
 
   const isSubmitting = form.formState.isSubmitting;
 
+const MAX_FILE_SIZE = 5_242_880; // 5 MB
+
+function FileUploadField({
+  label,
+  currentName,
+  selection,
+  onSelect,
+  onRemove,
+}: {
+  label: string;
+  currentName: string | null;
+  selection: FileSelection;
+  onSelect: (file: File) => void;
+  onRemove: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const validate = useCallback(
+    (file: File): boolean => {
+      if (file.type !== "application/pdf") {
+        toast.error("Only PDF files are accepted");
+        return false;
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        toast.error("File must be 5 MB or less");
+        return false;
+      }
+      return true;
+    },
+    [],
+  );
+
+  const handleFile = useCallback(
+    (file: File) => {
+      if (validate(file)) onSelect(file);
+    },
+    [validate, onSelect],
+  );
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    },
+    [handleFile],
+  );
+
+  const handleChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (file) handleFile(file);
+      // Reset so the same file can be re-selected
+      if (inputRef.current) inputRef.current.value = "";
+    },
+    [handleFile],
+  );
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+  }, []);
+
+  let content: React.ReactNode;
+  let hover = true;
+
+  if (selection === "remove") {
+    content = (
+      <span className="text-destructive">File removed</span>
+    );
+    hover = false;
+  } else if (selection instanceof File) {
+    content = (
+      <div className="flex items-center gap-2">
+        <span className="truncate text-foreground">{selection.name}</span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          className="shrink-0"
+          aria-label={`Remove ${label}`}
+        >
+          <XCircle className="size-4 text-muted-foreground hover:text-destructive" />
+        </button>
+      </div>
+    );
+  } else if (currentName) {
+    // Edit mode: existing file, no new selection
+    content = (
+      <div className="flex items-center gap-2">
+        <span className="truncate text-foreground">{currentName}</span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          className="shrink-0"
+          aria-label={`Remove ${label}`}
+        >
+          <XCircle className="size-4 text-muted-foreground hover:text-destructive" />
+        </button>
+      </div>
+    );
+  } else {
+    content = "Click to upload or drag and drop";
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[13px] text-muted-foreground font-medium">
+        {label}
+      </span>
+      <div
+        className={
+          "flex items-center justify-center rounded-lg border-2 border-dashed border-border p-4 text-[13px] text-muted-foreground transition-colors" +
+          (hover ? " cursor-pointer hover:border-accent" : "")
+        }
+        onClick={() => inputRef.current?.click()}
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+      >
+        {content}
+        <input
+          ref={inputRef}
+          type="file"
+          accept="application/pdf"
+          className="hidden"
+          onChange={handleChange}
+        />
+      </div>
+    </div>
+  );
+}
+
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="right" className="w-full max-w-[680px] p-0 gap-0">
+      <SheetContent side="right" className="w-full min-w-[45%] p-0 gap-0">
         <SheetHeader className="flex flex-row items-center justify-between px-7 py-5 border-b border-border sticky top-0 bg-card z-10">
           <SheetTitle className="text-lg font-semibold">
             {editing ? "Edit Application" : "New Application"}
@@ -279,24 +426,26 @@ export function ApplicationSheet({
               />
             </div>
 
-            {/* File upload zones (Phase 4 wires actual upload) */}
+            {/* File upload zones */}
             <div className="grid grid-cols-2 gap-5 mt-5">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[13px] text-muted-foreground font-medium">
-                  CV / Resume (PDF)
-                </span>
-                <div className="flex items-center justify-center rounded-lg border-2 border-dashed border-border p-4 text-[13px] text-muted-foreground cursor-pointer hover:border-accent transition-colors">
-                  Click to upload or drag and drop
-                </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[13px] text-muted-foreground font-medium">
-                  Cover Letter (PDF)
-                </span>
-                <div className="flex items-center justify-center rounded-lg border-2 border-dashed border-border p-4 text-[13px] text-muted-foreground cursor-pointer hover:border-accent transition-colors">
-                  Click to upload or drag and drop
-                </div>
-              </div>
+              <FileUploadField
+                label="CV / Resume (PDF)"
+                currentName={editing?.cv_file_path ?? null}
+                selection={cvFile}
+                onSelect={setCvFile}
+                onRemove={() =>
+                  setCvFile(editing ? "remove" : undefined)
+                }
+              />
+              <FileUploadField
+                label="Cover Letter (PDF)"
+                currentName={editing?.cover_letter_file_path ?? null}
+                selection={coverLetterFile}
+                onSelect={setCoverLetterFile}
+                onRemove={() =>
+                  setCoverLetterFile(editing ? "remove" : undefined)
+                }
+              />
             </div>
 
             {/* Actions */}

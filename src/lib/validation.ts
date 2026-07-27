@@ -38,6 +38,8 @@ export const applicationInputSchema = z.object({
   contactName: z.string().optional(),
   contactEmail: z.string().email().or(z.literal("")).optional(),
   notes: z.string().optional(),
+  cvFilePath: z.string().nullable().optional(),
+  coverLetterFilePath: z.string().nullable().optional(),
 });
 
 export type ApplicationInput = z.infer<typeof applicationInputSchema>;
