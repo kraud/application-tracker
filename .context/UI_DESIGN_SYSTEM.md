@@ -1,3 +1,6 @@
+<!-- PRIMARY DESIGN SOURCE: prototype/job-tracker-dashboard.html -->
+<!-- This document supplements the prototype; the prototype is the authoritative visual reference. -->
+<!-- When the prototype and this doc conflict, the prototype wins. -->
 # UI & Design System Specification
 
 ## 1. Visual Language & Style

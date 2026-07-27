@@ -20,6 +20,9 @@ out/
 dist/
 build/
 
+# TypeScript
+*.tsbuildinfo
+
 # Logs
 *.log
 npm-debug.log*
@@ -44,3 +47,7 @@ coverage/
 # Playwright
 test-results/
 playwright-report/
+.env.playwright
+
+# Prototyping
+prototype/
