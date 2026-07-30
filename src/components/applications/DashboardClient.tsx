@@ -29,6 +29,7 @@ import {
   deleteApplication,
   getSignedApplicationFile,
 } from "@/lib/actions/applications";
+import { copyCvToApplication } from "@/lib/actions/copy-cv";
 import {
   uploadApplicationFile,
   deleteApplicationFile,
@@ -130,6 +131,7 @@ export function DashboardClient({
     async (
       input: ApplicationInput,
       files: { cvFile: FileSelection; coverLetterFile: FileSelection },
+      selectedCvId?: string,
     ) => {
       const userId = await getCurrentUserId();
       const paths: {
@@ -140,12 +142,20 @@ export function DashboardClient({
       if (editing) {
         await updateApplication(editing.id, input);
 
+        // Library CV takes precedence over file upload
+        if (selectedCvId) {
+          const path = await copyCvToApplication(selectedCvId, editing.id);
+          paths.cvFilePath = path;
+        }
+
         for (const [kind, sel] of [
           ["cv", files.cvFile],
           ["cover_letter", files.coverLetterFile],
         ] as const) {
           const pathKey =
             kind === "cv" ? "cvFilePath" : "coverLetterFilePath";
+          // Skip CV upload if library CV was selected
+          if (kind === "cv" && selectedCvId) continue;
           if (sel instanceof File) {
             const path = await uploadApplicationFile(
               userId,
@@ -168,12 +178,19 @@ export function DashboardClient({
       } else {
         const { id } = await createApplication(input);
 
+        // Library CV takes precedence
+        if (selectedCvId) {
+          const path = await copyCvToApplication(selectedCvId, id);
+          paths.cvFilePath = path;
+        }
+
         for (const [kind, sel] of [
           ["cv", files.cvFile],
           ["cover_letter", files.coverLetterFile],
         ] as const) {
           const pathKey =
             kind === "cv" ? "cvFilePath" : "coverLetterFilePath";
+          if (kind === "cv" && selectedCvId) continue;
           if (sel instanceof File) {
             const path = await uploadApplicationFile(userId, id, kind, sel);
             paths[pathKey] = path;

@@ -57,6 +57,7 @@ interface ApplicationSheetProps {
   onSave: (
     input: ApplicationInput,
     files: { cvFile: FileSelection; coverLetterFile: FileSelection },
+    selectedCvId?: string,
   ) => Promise<void>;
 }
 
@@ -88,10 +89,12 @@ export function ApplicationSheet({
   const [selectedCvId, setSelectedCvId] = useState<string>("");
   const [libraryCvs, setLibraryCvs] = useState<Cv[]>([]);
 
-  // Fetch library CVs on open
+  // Fetch PDF library CVs on open (application CV slot only accepts PDFs)
   useEffect(() => {
     if (open) {
-      listCvs().then(setLibraryCvs).catch(() => setLibraryCvs([]));
+      listCvs()
+        .then((all) => setLibraryCvs(all.filter((cv) => cv.format === "pdf")))
+        .catch(() => setLibraryCvs([]));
     }
   }, [open]);
 
@@ -159,9 +162,9 @@ export function ApplicationSheet({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-
   const onSubmit = async (input: ApplicationInput) => {
-    await onSave(input, { cvFile, coverLetterFile });
+    const cvId = selectedCvId && selectedCvId !== "__upload" ? selectedCvId : undefined;
+    await onSave(input, { cvFile, coverLetterFile }, cvId);
     onClose();
   };
 
@@ -512,15 +515,18 @@ function FileUploadField({
                     if (val === "__upload") {
                       setCvFile(undefined);
                     } else if (val) {
-                      const cv = libraryCvs.find((c) => c.id === val);
-                      if (cv) {
-                        setCvFile(undefined);
-                      }
+                      setCvFile(undefined);
                     }
                   }}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Upload new file…" />
+                    {(() => {
+                      if (!selectedCvId || selectedCvId === "__upload") {
+                        return <span className="text-muted-foreground">Upload new file…</span>;
+                      }
+                      const cv = libraryCvs.find((c) => c.id === selectedCvId);
+                      return <span>[{cv?.format.toUpperCase() ?? "PDF"}] {cv?.title ?? selectedCvId}</span>;
+                    })()}
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__upload">Upload new file…</SelectItem>
