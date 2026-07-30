@@ -8,6 +8,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  Combobox,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
+  ComboboxEmpty,
+} from "@/components/ui/combobox";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -40,6 +48,7 @@ export type FileSelection = File | "remove" | undefined;
 interface ApplicationSheetProps {
   open: boolean;
   editing: Application | null;
+  companies: string[];
   onClose: () => void;
   onSave: (
     input: ApplicationInput,
@@ -50,6 +59,7 @@ interface ApplicationSheetProps {
 export function ApplicationSheet({
   open,
   editing,
+  companies,
   onClose,
   onSave,
 }: ApplicationSheetProps) {
@@ -278,7 +288,25 @@ function FileUploadField({
                   <FormItem>
                     <FormLabel>Company *</FormLabel>
                     <FormControl>
-                      <Input placeholder="e.g. Stripe" {...field} />
+                      <Combobox
+                        autoHighlight
+                        inputValue={field.value}
+                        onInputValueChange={(v) => field.onChange(v)}
+                      >
+                        <ComboboxInput
+                          placeholder="e.g. Stripe"
+                        />
+                        <ComboboxPopup>
+                          <ComboboxList>
+                            {companies.map((c) => (
+                              <ComboboxItem key={c} value={c}>
+                                {c}
+                              </ComboboxItem>
+                            ))}
+                            <ComboboxEmpty>Type a new company</ComboboxEmpty>
+                          </ComboboxList>
+                        </ComboboxPopup>
+                      </Combobox>
                     </FormControl>
                     <FormMessage />
                   </FormItem>
