@@ -80,3 +80,48 @@ export function uniqueCompanies(apps: { company: string }[]): string[] {
   }
   return [...out].sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" }));
 }
+export const CV_FORMATS = ["pdf", "latex"] as const;
+export type CvFormat = (typeof CV_FORMATS)[number];
+
+export const cvInputSchema = z.object({
+  title: z.string().min(1, "Title is required"),
+  format: z.enum(CV_FORMATS),
+  source: z.string().optional().nullable(),
+});
+export type CvInput = z.infer<typeof cvInputSchema>;
+
+export interface Cv {
+  id: string;
+  user_id: string;
+  title: string;
+  format: CvFormat;
+  file_path: string;
+  source: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const suggestionSchema = z.object({
+  current: z.string(),
+  suggested: z.string(),
+  rationale: z.string().optional(),
+});
+export type Suggestion = z.infer<typeof suggestionSchema>;
+
+export const suggestionResponseSchema = z.object({
+  suggestions: z.array(suggestionSchema).max(40),
+  meta: z.object({
+    positionTitle: z.string(),
+    company: z.string(),
+  }),
+});
+export type SuggestionResponse = z.infer<typeof suggestionResponseSchema>;
+
+export interface UiSuggestion {
+  id: string;
+  current: string;
+  suggested: string;
+  rationale?: string;
+  accepted: boolean;
+  editedSuggested: string;
+}

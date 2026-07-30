@@ -20,6 +20,9 @@ out/
 dist/
 build/
 
+
+# Next.js auto-generated
+next-env.d.ts
 # TypeScript
 *.tsbuildinfo
 
