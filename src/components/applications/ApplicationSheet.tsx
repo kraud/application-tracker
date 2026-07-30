@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { X, XCircle } from "lucide-react";
@@ -8,13 +8,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Combobox,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxPopup,
-  ComboboxEmpty,
-} from "@/components/ui/combobox";
+  CreatableCombobox,
+  type CreatableComboboxItem,
+} from "@/components/applications/CreatableCombobox";
 import {
   Select,
   SelectContent,
@@ -80,6 +76,16 @@ export function ApplicationSheet({
 
   const [cvFile, setCvFile] = useState<FileSelection>(undefined);
   const [coverLetterFile, setCoverLetterFile] = useState<FileSelection>(undefined);
+
+  const [extraCompanies, setExtraCompanies] = useState<string[]>([]);
+  const companyItems: CreatableComboboxItem[] = useMemo(
+    () =>
+      [...new Set([...companies, ...extraCompanies])].map((c) => ({
+        id: c,
+        label: c,
+      })),
+    [companies, extraCompanies],
+  );
 
   useEffect(() => {
     setCvFile(undefined);
@@ -288,25 +294,27 @@ function FileUploadField({
                   <FormItem>
                     <FormLabel>Company *</FormLabel>
                     <FormControl>
-                      <Combobox
-                        autoHighlight
-                        inputValue={field.value}
-                        onInputValueChange={(v) => field.onChange(v)}
-                      >
-                        <ComboboxInput
-                          placeholder="e.g. Stripe"
-                        />
-                        <ComboboxPopup>
-                          <ComboboxList>
-                            {companies.map((c) => (
-                              <ComboboxItem key={c} value={c}>
-                                {c}
-                              </ComboboxItem>
-                            ))}
-                            <ComboboxEmpty>Type a new company</ComboboxEmpty>
-                          </ComboboxList>
-                        </ComboboxPopup>
-                      </Combobox>
+                      <CreatableCombobox
+                        items={companyItems}
+                        value={
+                          field.value
+                            ? { id: field.value, label: field.value }
+                            : null
+                        }
+                        onValueChange={(item) =>
+                          field.onChange(
+                            (item as CreatableComboboxItem | null)?.label ?? "",
+                          )
+                        }
+                        onCreateItem={(label) => {
+                          setExtraCompanies((prev) =>
+                            prev.includes(label) ? prev : [...prev, label],
+                          );
+                          field.onChange(label);
+                        }}
+                        placeholder="e.g. Stripe"
+                        emptyText="Type a new company"
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
