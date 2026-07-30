@@ -220,10 +220,11 @@ function FileUploadField({
       </div>
     );
   } else if (currentName) {
-    // Edit mode: existing file, no new selection
+    // Edit mode: existing file — show a generic label, not the storage path
+    const displayName = label.replace(/\s*\(PDF\)$/i, "");
     content = (
       <div className="flex items-center gap-2">
-        <span className="truncate text-foreground">{currentName}</span>
+        <span className="truncate text-foreground">{displayName}</span>
         <button
           type="button"
           onClick={(e) => {
