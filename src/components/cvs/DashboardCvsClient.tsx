@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,11 @@ export function DashboardCvsClient({ cvs: initialCvs }: DashboardCvsClientProps)
   const [cvs, setCvs] = useState<Cv[]>(initialCvs);
   const [search, setSearch] = useState("");
   const [showUpload, setShowUpload] = useState(false);
+
+  // Sync local state when server data refreshes (e.g. after upload)
+  useEffect(() => {
+    setCvs(initialCvs);
+  }, [initialCvs]);
 
   const openUpload = useCallback(() => setShowUpload(true), []);
   const closeUpload = useCallback(() => setShowUpload(false), []);
