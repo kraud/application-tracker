@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { X, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  CreatableCombobox,
+  type CreatableComboboxItem,
+} from "@/components/applications/CreatableCombobox";
 import {
   Select,
   SelectContent,
@@ -40,6 +44,7 @@ export type FileSelection = File | "remove" | undefined;
 interface ApplicationSheetProps {
   open: boolean;
   editing: Application | null;
+  companies: string[];
   onClose: () => void;
   onSave: (
     input: ApplicationInput,
@@ -50,6 +55,7 @@ interface ApplicationSheetProps {
 export function ApplicationSheet({
   open,
   editing,
+  companies,
   onClose,
   onSave,
 }: ApplicationSheetProps) {
@@ -70,6 +76,16 @@ export function ApplicationSheet({
 
   const [cvFile, setCvFile] = useState<FileSelection>(undefined);
   const [coverLetterFile, setCoverLetterFile] = useState<FileSelection>(undefined);
+
+  const [extraCompanies, setExtraCompanies] = useState<string[]>([]);
+  const companyItems: CreatableComboboxItem[] = useMemo(
+    () =>
+      [...new Set([...companies, ...extraCompanies])].map((c) => ({
+        id: c,
+        label: c,
+      })),
+    [companies, extraCompanies],
+  );
 
   useEffect(() => {
     setCvFile(undefined);
@@ -204,10 +220,11 @@ function FileUploadField({
       </div>
     );
   } else if (currentName) {
-    // Edit mode: existing file, no new selection
+    // Edit mode: existing file — show a generic label, not the storage path
+    const displayName = label.replace(/\s*\(PDF\)$/i, "");
     content = (
       <div className="flex items-center gap-2">
-        <span className="truncate text-foreground">{currentName}</span>
+        <span className="truncate text-foreground">{displayName}</span>
         <button
           type="button"
           onClick={(e) => {
@@ -278,7 +295,27 @@ function FileUploadField({
                   <FormItem>
                     <FormLabel>Company *</FormLabel>
                     <FormControl>
-                      <Input placeholder="e.g. Stripe" {...field} />
+                      <CreatableCombobox
+                        items={companyItems}
+                        value={
+                          field.value
+                            ? { id: field.value, label: field.value }
+                            : null
+                        }
+                        onValueChange={(item) =>
+                          field.onChange(
+                            (item as CreatableComboboxItem | null)?.label ?? "",
+                          )
+                        }
+                        onCreateItem={(label) => {
+                          setExtraCompanies((prev) =>
+                            prev.includes(label) ? prev : [...prev, label],
+                          );
+                          field.onChange(label);
+                        }}
+                        placeholder="e.g. Stripe"
+                        emptyText="Type a new company"
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

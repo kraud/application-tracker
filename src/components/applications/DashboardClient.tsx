@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useTransition } from "react";
+import { useState, useCallback, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -12,6 +12,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { Switch, SwitchThumb } from "@/components/ui/switch";
+import {
+  CreatableCombobox,
+  type CreatableComboboxItem,
+} from "@/components/applications/CreatableCombobox";
 import { TopNav } from "@/components/applications/TopNav";
 import { MetricsBar } from "@/components/metrics/MetricsBar";
 import { DataTable } from "@/components/applications/DataTable";
@@ -29,6 +35,7 @@ import {
 } from "@/lib/storage-client";
 import {
   APPLICATION_STATUSES,
+  uniqueCompanies,
   type Application,
   type ApplicationInput,
   type ApplicationMetrics,
@@ -48,8 +55,20 @@ export function DashboardClient({
   const [, startTransition] = useTransition();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [companyFilter, setCompanyFilter] = useState<string[]>([]);
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [showSheet, setShowSheet] = useState(false);
   const [editing, setEditing] = useState<Application | null>(null);
+  const companies = useMemo(() => uniqueCompanies(initialApps), [initialApps]);
+
+  const companyItems: CreatableComboboxItem[] = useMemo(
+    () => companies.map((c) => ({ id: c, label: c })),
+    [companies],
+  );
+  const companyFilterItems: CreatableComboboxItem[] = useMemo(
+    () => companyItems.filter((i) => companyFilter.includes(i.label)),
+    [companyItems, companyFilter],
+  );
 
   const openNew = useCallback(() => {
     setEditing(null);
@@ -166,19 +185,44 @@ export function DashboardClient({
 
         {/* Filter bar — matches prototype */}
         <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
-          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v ?? "")}>
-            <SelectTrigger className="w-[160px] text-[13px]">
-              <SelectValue placeholder="All statuses" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              {APPLICATION_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {s}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-3 flex-wrap">
+            <CreatableCombobox
+              multiple
+              creatable={false}
+              items={companyItems}
+              value={companyFilterItems}
+              onValueChange={(next) =>
+                setCompanyFilter(
+                  (next as CreatableComboboxItem[]).map((i) => i.label),
+                )
+              }
+              placeholder="Filter companies..."
+              emptyText="No companies found"
+              inputClassName="w-[200px]"
+            />
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v ?? "")}>
+              <SelectTrigger className="w-[160px] text-[13px]">
+                <SelectValue placeholder="All statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                {APPLICATION_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Label className="inline-flex items-center gap-2 text-[13px] cursor-pointer">
+              <Switch
+                checked={includeArchived}
+                onCheckedChange={setIncludeArchived}
+              >
+                <SwitchThumb />
+              </Switch>
+              Include archived
+            </Label>
+          </div>
           <Button onClick={openNew} className="gap-1.5">
             <Plus className="size-4" />
             New Application
@@ -189,6 +233,8 @@ export function DashboardClient({
           data={initialApps}
           search={search}
           statusFilter={statusFilter}
+          companyFilter={companyFilter}
+          includeArchived={includeArchived}
           onEdit={openEdit}
           onDelete={handleDelete}
           onStatusChange={handleStatusChange}
@@ -201,6 +247,7 @@ export function DashboardClient({
           editing={editing}
           onClose={closeSheet}
           onSave={handleSave}
+          companies={companies}
         />
       </div>
     </>
