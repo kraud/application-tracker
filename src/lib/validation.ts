@@ -6,6 +6,7 @@ export const APPLICATION_STATUSES = [
   "Interviewing",
   "Offer",
   "Rejected",
+  "Archived",
 ] as const;
 
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
@@ -19,6 +20,7 @@ export const STATUS_VARIANT: Record<
   Interviewing: { badge: "bg-amber-100 text-amber-800", label: "Interviewing" },
   Offer: { badge: "bg-emerald-100 text-emerald-800", label: "Offer" },
   Rejected: { badge: "bg-rose-100 text-rose-800", label: "Rejected" },
+  Archived: { badge: "bg-slate-200 text-slate-600", label: "Archived" },
 };
 
 export const applicationInputSchema = z.object({
@@ -67,4 +69,14 @@ export interface ApplicationMetrics {
   interviewing: number;
   offer: number;
   pendingFollowups: number;
+}
+
+export function uniqueCompanies(apps: { company: string }[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const a of apps) {
+    const c = a.company.trim();
+    if (c && !seen.has(c)) { seen.add(c); out.push(c); }
+  }
+  return [...out].sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" }));
 }

@@ -25,6 +25,8 @@ interface DataTableProps {
   data: Application[];
   search: string;
   statusFilter: string;
+  companyFilter: string[];
+  includeArchived: boolean;
   onEdit: (app: Application) => void;
   onDelete: (id: string) => void;
   onStatusChange: (id: string, status: ApplicationStatus) => void;
@@ -35,6 +37,8 @@ export function DataTable({
   data,
   search,
   statusFilter,
+  companyFilter,
+  includeArchived,
   onEdit,
   onDelete,
   onStatusChange,
@@ -57,8 +61,14 @@ export function DataTable({
     if (statusFilter && statusFilter !== "all") {
       list = list.filter((a) => a.status === statusFilter);
     }
+    if (!includeArchived) {
+      list = list.filter((a) => a.status !== "Archived");
+    }
+    if (companyFilter.length > 0) {
+      list = list.filter((a) => companyFilter.includes(a.company));
+    }
     return list;
-  }, [data, search, statusFilter]);
+  }, [data, search, statusFilter, companyFilter, includeArchived]);
 
   const columns = useMemo<ColumnDef<Application>[]>(
     () => [
