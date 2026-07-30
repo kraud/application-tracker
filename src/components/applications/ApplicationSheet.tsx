@@ -38,13 +38,21 @@ import {
   type ApplicationInput,
   type Application,
 } from "@/lib/validation";
-
+import { listCvs } from "@/lib/actions/cvs";
+import type { Cv } from "@/lib/validation";
 export type FileSelection = File | "remove" | undefined;
+
+export interface PrefillData {
+  company?: string;
+  positionTitle?: string;
+  jobUrl?: string;
+}
 
 interface ApplicationSheetProps {
   open: boolean;
   editing: Application | null;
   companies: string[];
+  prefill?: PrefillData;
   onClose: () => void;
   onSave: (
     input: ApplicationInput,
@@ -56,15 +64,16 @@ export function ApplicationSheet({
   open,
   editing,
   companies,
+  prefill,
   onClose,
   onSave,
 }: ApplicationSheetProps) {
   const form = useForm<ApplicationInput>({
     resolver: zodResolver(applicationInputSchema),
     defaultValues: {
-      company: "",
-      positionTitle: "",
-      jobUrl: "",
+      company: prefill?.company ?? "",
+      positionTitle: prefill?.positionTitle ?? "",
+      jobUrl: prefill?.jobUrl ?? "",
       status: "Applied",
       appliedDate: new Date().toISOString().slice(0, 10),
       followUpDate: "",
@@ -76,6 +85,32 @@ export function ApplicationSheet({
 
   const [cvFile, setCvFile] = useState<FileSelection>(undefined);
   const [coverLetterFile, setCoverLetterFile] = useState<FileSelection>(undefined);
+  const [selectedCvId, setSelectedCvId] = useState<string>("");
+  const [libraryCvs, setLibraryCvs] = useState<Cv[]>([]);
+
+  // Fetch library CVs on open
+  useEffect(() => {
+    if (open) {
+      listCvs().then(setLibraryCvs).catch(() => setLibraryCvs([]));
+    }
+  }, [open]);
+
+  // Apply prefill on open
+  useEffect(() => {
+    if (prefill && open) {
+      form.reset({
+        company: prefill.company ?? "",
+        positionTitle: prefill.positionTitle ?? "",
+        jobUrl: prefill.jobUrl ?? "",
+        status: "Applied",
+        appliedDate: new Date().toISOString().slice(0, 10),
+        followUpDate: "",
+        contactName: "",
+        contactEmail: "",
+        notes: "",
+      });
+    }
+  }, [prefill, open, form]);
 
   const [extraCompanies, setExtraCompanies] = useState<string[]>([]);
   const companyItems: CreatableComboboxItem[] = useMemo(
@@ -463,10 +498,47 @@ function FileUploadField({
               />
             </div>
 
-            {/* File upload zones */}
+            {/* CV library picker + File upload zones */}
+            {libraryCvs.length > 0 && (
+              <div className="flex flex-col gap-1.5 mt-5">
+                <span className="text-[13px] text-muted-foreground font-medium">
+                  Select CV from library
+                </span>
+                <Select
+                  value={selectedCvId}
+                  onValueChange={(v) => {
+                    const val = v ?? "";
+                    setSelectedCvId(val);
+                    if (val === "__upload") {
+                      setCvFile(undefined);
+                    } else if (val) {
+                      const cv = libraryCvs.find((c) => c.id === val);
+                      if (cv) {
+                        setCvFile(undefined);
+                      }
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Upload new file…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__upload">Upload new file…</SelectItem>
+                    {libraryCvs.map((cv) => (
+                      <SelectItem key={cv.id} value={cv.id}>
+                        [{cv.format.toUpperCase()}] {cv.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-5 mt-5">
               <FileUploadField
-                label="CV / Resume (PDF)"
+                label={selectedCvId && selectedCvId !== "__upload"
+                  ? `CV: ${libraryCvs.find(c => c.id === selectedCvId)?.title ?? "Library CV"}`
+                  : "CV / Resume (PDF)"}
                 currentName={editing?.cv_file_path ?? null}
                 selection={cvFile}
                 onSelect={setCvFile}

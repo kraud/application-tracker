@@ -20,7 +20,9 @@ End state: a second application-creation entry point ("Custom CV (LaTeX)") avail
 
 Copy this file to `.context/custom_latex_plan.md`. No other files are touched, no commands run. The rest of this document is the spec that file carries — to be "refined and implemented at a later date."
 
-The remaining steps (1–8) are the **future implementation** spec, grouped by behavior. They are written so a later implementer executes them in order with zero design decisions.
+A working HTML prototype demonstrating every UI element described below exists at `prototype/job-tracker-dashboard.html` — open it in a browser to see the split-button, wizard stages, CV cards, responsive breakpoints, and drawer interactions in action. The prototype is a single-file React+Babel HTML page with inline CSS; all CSS class names and component structures referenced in this plan are present there.
+
+The remaining steps (1–9) are the **future implementation** spec, grouped by behavior. They are written so a later implementer executes them in order with zero design decisions.
 
 ### 1. Reusable CV library — data model & storage (foundational; enables b and c)
 
@@ -111,29 +113,60 @@ Edge & failure handling:
 
 This is the "somewhere else in the platform" the user assumes exists (`initial condition a`). Keep it minimal and visually consistent with the dashboard (`UI_DESIGN_SYSTEM.md` §2-B): neutral slate, 13px mono labels, rounded-xl cards.
 
-- Route `src/app/(app)/dashboard/cvs/page.tsx` (protected automatically by the existing `proxy.ts` matcher? **No — verify**: `proxy.ts:40` matches `/dashboard` and `/dashboard/:path*`, so `/dashboard/cvs` **is** covered by the existing auth guard — confirm by re-reading before relying on it). Server Component fetches `listCvs()`; renders a client `DashboardCvsClient`.
-- `src/components/cvs/DashboardCvsClient.tsx` (parallel of `DashboardClient.tsx`): a card grid of CVs with title, format badge (`latex`/`pdf`, reuse the `bg-slate-*` neutral badge style and `font-mono` micro-labels from `DataTable.tsx`), delete button, and a "Upload CV" button opening a `CvUploadSheet`.
-- `src/components/cvs/CvUploadSheet.tsx` (reuse `Sheet`/`SheetContent` from `src/components/ui/sheet.tsx`): title text `Input`, format `Select` (`pdf` | `latex`), a drag-and-drop zone cloned from `FileUploadField` in `ApplicationSheet.tsx:121-253` (reuse the same validation, drop, and visual styles — extract a shared component only if duplication exceeds ~50 lines; otherwise inline-copied). On `latex`, also show the pasted-or-file-read source preview (read-only textarea) so the user sees what was stored.
-- Top nav link: add a "CV Library" item to `TopNav.tsx` (`src/components/applications/TopNav.tsx`) using a neutral ghost button, next to Sign out. Keep the existing search bar layout intact.
+- Route `src/app/(app)/dashboard/cvs/page.tsx` (protected automatically by the existing `proxy.ts` matcher? **No — verify**: `proxy.ts:40` matches `/dashboard` and `/dashboard/:path*`, so `/dashboard/cvs` **is** covered by the existing auth guard — confirm by re-reading before relying on it). Server Component fetches `listCvs()`; renders a client `DashboardCvsClient`. The CV Library page is a separate route rendered in the same layout shell — the `TopNav` persists across both Dashboard and CV Library screens.
+- `src/components/cvs/DashboardCvsClient.tsx` (parallel of `DashboardClient.tsx`): a card grid of CVs using `grid-template-columns: repeat(auto-fill, minmax(280px, 1fr))` (responsive, collapses to 1-col at 640px). Each card shows title, format badge, file name, and a delete button.
+  - **Format badges**: two distinct styles — `badge-latex` (neutral bg, dark fg, `font-mono`, e.g. `bg-slate-100 text-slate-900`) and `badge-pdf` (neutral bg, muted fg, `font-mono`). These are separate CSS classes, not variants of the status badges.
+  - **Delete action**: inline per-card, no confirmation dialog. Instant removal with toast feedback ("CV deleted").
+  - **"Upload CV"** primary button in the page header opens `CvUploadSheet`.
+- `src/components/cvs/CvUploadSheet.tsx` (reuse `Sheet`/`SheetContent` from `src/components/ui/sheet.tsx`): a right-side drawer with:
+  - **Title** text `Input` (plain input, required).
+  - **Format** `Select` dropdown with two options: `PDF` | `LaTeX`.
+  - **Upload zone**: a drag-and-drop zone cloned from `FileUploadField` in `ApplicationSheet.tsx:121-253` (reuse the same validation, drop, and visual styles — extract a shared component only if duplication exceeds ~50 lines; otherwise inline-copied). Shows the selected file name on success.
+  - **Conditional LaTeX preview**: when `format === 'latex'`, an additional section appears below the upload zone showing a read-only code panel (`.code-panel.expanded`) with the extracted LaTeX source. The source is read client-side via `await file.text()` and displayed in a `font-mono` pre/code block. Placeholder text shown when no file uploaded: `\documentclass{article}...`.
+  - **Save** / **Cancel** buttons in the footer.
+- **TopNav links**: update `TopNav.tsx` (`src/components/applications/TopNav.tsx`) to include two navigation links — **"Dashboard"** and **"CV Library"** — as sibling `button` elements (or `Link` components) with active-state highlighting via a `.nav-link.active` CSS class (`font-weight: 500`, `color: var(--fg)`). These sit to the right of the logo and left of the search bar. Keep the existing search bar and Sign out button intact.
+
+### 3.1 Keyboard shortcuts — Escape key dismissal
+
+All three right-side drawers/sheets MUST dismiss on the `Escape` key:
+
+- **FormDrawer** (`ApplicationSheet.tsx`): add a `keydown` listener on `document` that calls `onClose` when `e.key === 'Escape'`. Remove listener on unmount.
+- **CvUploadSheet**: same pattern — `useEffect` with `keydown` → `onClose`, cleanup on unmount.
+- **CustomCvSheet**: same pattern.
+
+Also retain existing click-outside-to-dismiss behavior (click on `.modal-overlay` backdrop when `e.target === e.currentTarget`).
 
 ### 4. CV picker for the *regular* application form (initial condition b)
 
-Improve the existing `ApplicationSheet` so its two file zones default to re-offering uploaded PDFs. Concretely, add a "Select from library" affordance to the existing `FileUploadField` in `ApplicationSheet.tsx`:
+Improve the existing `ApplicationSheet` so the CV file zone offers library CVs as a convenience alternative to uploading a fresh file:
 
-- Above/within each drop zone, add a small `Select` (shadcn) listing the user's `format='pdf'` CVs (title + first-run count) plus "Upload new". Fetch from `listCvs()` client-side via a new `useCvs()` hook or inline `getCurrentUserId`-style call.
+- **Above** the CV upload zone, add a `Select` dropdown listing all library CVs. Each option is labeled `[LATEX] Title` or `[PDF] Title` — the format prefix in brackets makes the type visible at a glance. The first option is a placeholder: "Upload new file…". Select a library CV to pre-fill the CV slot; the upload zone then displays the selected CV's name as confirmation.
 - When a library CV is chosen for the CV slot, store the selected `cv.id` (and fetched `file_path`) — but **do not** commit it to the application record's `cv_file_path` until submit; on submit, copy the library PDF into the app's folder (`{user_id}/{app_id}/cv.pdf`) so the existing per-application `getSignedApplicationFile` path (`src/lib/actions/applications.ts:111-129`) keeps working unchanged. Reuse `uploadApplicationFile(userId, appId, 'cv', fetchedFileBlob)` — fetch the library PDF via its signed URL, reconstruct the `File`, pass to the existing helper. New server action `copyCvToApplication(cvId, appId, kind)` is cleaner; **default: add `copyCvToApplication`** to `src/lib/actions/applications.ts` returning the new path, called after `createApplication` like the existing file path in `DashboardClient.tsx:108-124`.
-- Keep the existing direct-upload path fully intact: library selection is additive, not a replacement.
+- Keep the existing direct-upload path fully intact: library selection is additive, not a replacement. Choosing "Upload new file…" restores the default drop-zone behavior.
 - Edge: a library CV deleted later must not break existing applications that copied from it — because each application stores its own copy, deletion is safe. The library `cvs` rows and application `applications` rows are independent after the copy.
+- The cover letter slot is unchanged — no library picker there (cover letters remain upload-only per the user's spec).
 
 ### 5. Custom-CV entry point (step 0)
 
-- Replace or augment the "New Application" button in `DashboardClient.tsx` (`src/components/applications/DashboardClient.tsx:182`) with a **split-button** shadcn `DropdownMenu` (`src/components/ui/dropdown-menu.tsx`) offering two items: **"New Application"** (regular — current behavior, `openNew`) and **"Custom CV (LaTeX)"**. The custom item is disabled (`data-disabled` / `disabled` on `DropdownMenuItem`) when `listLatexCvs()` returns 0. Fetch the LaTeX-CV existence once per dashboard mount (existing `DashboardClient` already gets server data via props from `page.tsx`; add `latexCvCount: number` to `DashboardClientProps` and have `dashboard/page.tsx` call a new `getLatexCvCount()` server action in parallel with the existing `Promise.all`).
-- Clicking the custom item opens a new `CustomCvSheet` (see step below) — **not** the existing `ApplicationSheet`.
-- The custom option is the only path gated on LaTeX-CV presence per the user's spec.
+- Replace the "New Application" button in `DashboardClient.tsx` with a **split-button**: a primary "New Application" button on the left and a chevron toggle button on the right. The chevron (`▼`) opens a `DropdownMenu` (shadcn `src/components/ui/dropdown-menu.tsx`) positioned below the button (`.split-btn-menu`, absolute, `top: 100%`, `right: 0`).
+  - The dropdown contains two items:
+    1. **"New Application"** — icon + label "New Application", description "Add a job application manually". Calls the existing `openNew` handler.
+    2. **"Custom CV (LaTeX)"** — icon + label "Custom CV (LaTeX)", description "ATS-optimized with AI suggestions". Calls `openWizard` (opens `CustomCvSheet`).
+  - The "Custom CV (LaTeX)" item is **disabled** (`opacity: 0.4`, `cursor: not-allowed`) when `latexCvCount === 0`, with a tooltip "No LaTeX CVs in your library". The description text changes to "No LaTeX CVs in library" in the disabled state.
+  - Close the dropdown on click outside (mousedown listener on `document`) and on item selection.
+- Fetch the LaTeX-CV existence once per dashboard mount: add `latexCvCount: number` to `DashboardClientProps`; have `dashboard/page.tsx` call a new `getLatexCvCount()` (or reuse `listLatexCvs().length` — **default: count-only server action `getLatexCvCount()` returning a number** to keep the Dashboard page payload minimal) in parallel with the existing `Promise.all`.
+- Clicking the custom item opens `CustomCvSheet` — **not** the existing `ApplicationSheet`.
+- The custom option is the only path gated on LaTeX-CV presence per the user's spec (0 LaTeX CVs → disabled, unavailable).
 
 ### 6. Custom-CV suggestion wizard — the side panel (`CustomCvSheet`)
 
-New `src/components/applications/CustomCvSheet.tsx`, a `Sheet side="right"` reusing the same header chrome as `ApplicationSheet` (`SheetHeader` sticky, `X` close, `text-lg font-semibold` title "Custom CV — ATS Match"). Internal `state machine` drives the panel through stages; each stage swaps the body while keeping the same sheet open.
+New `src/components/applications/CustomCvSheet.tsx`, a `Sheet side="right"` (max-width `720px` — wider than the 680px ApplicationSheet to accommodate code panels). Reuses the same header chrome as `ApplicationSheet` (`SheetHeader` sticky, `X` close, `text-lg font-semibold` title "Custom CV — ATS Match"). Internal `state` machine (`stage: 1..5`) drives the panel through stages; each stage swaps the body while keeping the same sheet open.
+
+- **Wizard progress indicator**: a horizontal step bar (`.wizard-steps`) rendered at the top of the body, visible across all stages. Five labeled steps: "Offer Input", "Select CV", "Review", "Output", "Done". Each step is a thin bar segment with three states:
+  - **Default**: muted text, `border-bottom: 2px solid var(--border)`.
+  - **Active** (`.wizard-step.active`): dark text, `border-bottom-color: var(--accent)` — marks the current stage.
+  - **Done** (`.wizard-step.done`): accent-colored text and border — marks completed stages (`i+1 < stage`).
+  - Labels are `font-mono`, `font-size: 11px`, `text-transform: uppercase`, `letter-spacing: 0.03em`.
 
 **Stages and exact behavior:**
 
@@ -148,14 +181,15 @@ New `src/components/applications/CustomCvSheet.tsx`, a `Sheet side="right"` reus
   - Back button returns to S1 without losing S1 input.
 
 - **S3 — Suggested changes (step 3 + 4 of use case).**
-  - Header row: a "Select all" / "Deselect all" toggle (a single checkbox that sets all items' `accepted` to match its own state) and a short instructions line.
-  - A scrollable list (`overflow-y-auto`, max-h set so the sheet footer stays visible) of suggestion items. Each item:
-    - Checkbox (bound to `accepted`, default **unchecked**).
-    - Two stacked read-only blocks: **"Current"** (old LaTeX fragment, `font-mono` in a `bg-muted` rounded panel, truncated to ~3 lines with a "show more" toggle per item) and **"Suggested"** (new LaTeX fragment in the same style). The comparison is old-vs-new per the user's spec.
-    - An **editable** `textarea` initialized to the *suggested* text (step 4: "Each new suggested change is in an input field, so it can be modified"). Each textarea is truncated to ~4 lines by default, expandable via a per-item "expand" toggle, and independently scrollable (`overflow-y-auto`, `max-h`) when long. Use the same textarea base class as `ApplicationSheet.tsx:417-419` (`flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-y ...`).
-    - The user's edit of the suggested text is what gets applied; the checkbox decides whether it's applied at all.
-  - All items **unchecked by default** (hard requirement).
-  - Footer (sticky bottom): **"Implement changes"** primary button (step 5). Disabled when 0 accepted.
+  - Suggestions are the parsed response from the `suggestCvChanges` LLM call (see §7). Each suggestion carries `{ current, suggested, rationale? }` — the prototype may show hardcoded demo data for development, but the real implementation uses the LLM response exclusively.
+  - Header row: a "Select all" / "Deselect all" toggle (a single checkbox that inverts all items' checked state) and a count label — "N suggestions found".
+  - A scrollable list (`max-height: 420px`, `overflow-y: auto`) of suggestion items. Each item rendered in a bordered card (`.suggestion-item`):
+    - Per-item header row: a `font-mono` label (e.g. "ATS Match · Experience") on the left, an individual `checkbox` on the right. Checkbox is **unchecked by default** (hard requirement).
+    - **"Current text"** — a **read-only** code panel (`.code-panel`, `font-mono`, `bg-muted` background, `white-space: pre-wrap`, `max-height: 96px` with overflow hidden; expandable to `360px` via a "show more" toggle). Shows the original LaTeX fragment verbatim.
+    - **"Suggested text"** — an **editable** `<textarea>` initialized to the suggested LaTeX fragment. Uses `font-mono`, `font-size: 13px`, `min-height: 80px`, `resize: vertical`, border styling matching `ApplicationSheet.tsx:417-419`. The textarea value is tracked per-suggestion in an `editedSuggestions` map keyed by suggestion `id`; editing a textarea stores the new value. If the user hasn't edited a suggestion, the initial `suggested` text is used.
+    - The user's edit of the suggested text (from the textarea) is what gets applied during merge; the checkbox decides whether it's applied at all.
+  - All items **unchecked by default** (hard requirement). The "Select all" toggle sets every item's checkbox to the same boolean state.
+  - Footer (sticky bottom, inside `.drawer-footer`): **"Implement N changes"** primary button. Disabled when 0 accepted. Back button returns to S2 without losing selections.
 
 - **S4 — Result (step 5).**
   - A single large `textarea` (read-only or editable — **default: editable** so the user can tidy the merged LaTeX) holding the full merged LaTeX document after applying accepted+edited changes.
@@ -165,9 +199,12 @@ New `src/components/applications/CustomCvSheet.tsx`, a `Sheet side="right"` reus
   - Footer: **"Generate PDF"** button is present but **disabled**, with a tooltip "Deferred — copy to Overleaf to export PDF" (ties to the deferred PDF scope; see **PDF Generation**). And a **"Create application"** primary button → advances to S5.
 
 - **S5 — Handoff to regular form (steps 6–7).**
-  - New server action `parseOfferMeta(offerSource, offerKind): Promise<{ positionTitle: string; company: string }>` uses the LLM (or a simple regex heuristic for well-known offer pages — **default: LLM via the same `opencode/big-pickle` endpoint** with a short structured prompt) to pull position + company from the offer. This can be combined with the suggestions call to save one round-trip — **default: combine**: `suggestCvChanges` returns `{ suggestions, meta: { positionTitle, company } }`.
-  - Close `CustomCvSheet`, open the regular `ApplicationSheet` (the existing component) in *create* mode with `form.reset({ positionTitle, company, jobUrl, status: "Applied", appliedDate: today })` — all fields still editable. `jobUrl` is prefilled only when `offerKind === 'url'`.
-  - The generated LaTeX/PDF is the user's responsibility via Overleaf (deferred). For the CV slot, the user can upload it as a normal PDF (reusing either the direct upload or, per step 4 here, the CV-library picker — but since it's a freshly generated file, direct upload is expected).
+  - The wizard advances to stage 5 ("Done") which shows a brief completion screen: a checkmark icon, heading "Application form opened", and instruction "Close this drawer to continue filling out your application."
+  - On entering S5, the wizard immediately triggers the handoff programmatically:
+    1. Position + company metadata comes from the `suggestCvChanges` response (combined LLM call — see §7). **No** separate `parseOfferMeta` round-trip.
+    2. Close `CustomCvSheet` (`onClose()`).
+    3. Open the regular `ApplicationSheet` (the existing component) in *create* mode with `formData` pre-filled: `{ company, position, url: jobUrl (only when offerKind === 'url'), status: 'Applied', date: today(), cv: selectedCv ? '[LATEX] Title' : '' }`. The `cv` field is pre-filled with the library CV reference so the form's CV dropdown shows it as selected; the user can change to "Upload new file…" if desired. All fields remain editable.
+  - The generated LaTeX document lives in the user's clipboard (from S4). For the CV slot in the application form, the user can upload the compiled PDF via the upload zone or select a library CV — the regular form's CV picker (§4) handles both paths.
   - From here the existing `handleSave` in `DashboardClient.tsx:69-130` runs unchanged.
 
 ### 7. LLM integration for suggestions (step 3)
@@ -219,6 +256,29 @@ Chosen deferral:
 - Document the canonical manual path in the UI: a small muted line under the clipboard button — "Paste into Overleaf (or your LaTeX editor) and compile to PDF."
 
 Reactivation criteria (future, **not** this plan): only revisit in-platform PDF gen if either (a) the user adds a self-hosted TeX worker (separate Fly.io container the app calls over HTTPS) — smallest viable design is a single `/compile` POST endpoint returning a PDF blob, behind a secret; or (b) a free, reliable LaTeX-SaaS appears that fits the single-user posture. The data shape for either: server action `compileLatexToPdf(latexSource): Promise<{ url: string }>` storing the result in `job-documents`/`cvs` storage and returning a signed URL, reused for inline preview via the existing `<iframe>`/`<a download>` pattern (`ARCHITECTURAL_DESIGN.md` §8). This is recorded so a later plan does not re-research the constraints.
+
+
+### 9. Responsive design
+
+Two breakpoints ensure the UI degrades gracefully on smaller viewports. Apply these rules in the global CSS (Tailwind responsive utilities or custom media queries) and test both breakpoints during implementation.
+
+**Breakpoint 1: ≤920px** (tablet / small desktop)
+- `.stats-grid` collapses from 4 columns to 2 (`grid-template-columns: repeat(2, 1fr)`).
+- `.form-grid` collapses from 2 columns to 1 (`grid-template-columns: 1fr`).
+- Drawers (`.drawer`) switch from `max-width: 680px` (or `720px` for wizard) to `max-width: 100%`.
+- `.stat-card .stat-num` reduces from `font-size: 32px` to `26px`.
+- TopNav search input shrinks to `width: 120px`.
+- TopNav nav group gap reduces to `8px`.
+
+**Breakpoint 2: ≤640px** (mobile)
+- `.stats-grid` collapses to 1 column.
+- `.cv-grid` collapses to 1 column (`grid-template-columns: 1fr`).
+- `.container` padding reduces to `16px` inline.
+- TopNav inner wraps (`flex-wrap: wrap`) with `gap: 8px`.
+- `.ds-table` font size shrinks to `13px`; cell padding reduces to `8px 10px`. The table container must scroll horizontally (`overflow: auto`) on the parent wrapper to prevent overflow.
+- Auth card padding reduces to `24px`.
+
+The CV Library page, wizard stages, and drawer layouts all inherit these breakpoint behaviors — no component-specific overrides needed beyond the patterns above.
 
 ---
 

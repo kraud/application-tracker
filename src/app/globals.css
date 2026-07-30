@@ -128,3 +128,28 @@
     @apply font-sans;
   }
 }
+
+/* ─── Responsive breakpoints ─── */
+@media (max-width: 920px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .stat-card .stat-num {
+    font-size: 26px;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding-inline: 16px;
+  }
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .cv-grid {
+    grid-template-columns: 1fr;
+  }
+}
