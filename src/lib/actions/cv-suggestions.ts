@@ -129,22 +129,13 @@ async function liveSuggestCvChanges(
     },
     body: JSON.stringify(body),
   });
-
   if (!response.ok) {
     const text = await response.text();
-    console.error("[cv-suggestions] API error response:", text.slice(0, 500));
     throw new Error(`OpenCode API error ${response.status}: ${text.slice(0, 200)}`);
   }
 
   const json = await response.json();
 
-  // Debug: log the raw response structure (first time only, truncated)
-  console.error(
-    "[cv-suggestions] Raw response keys:",
-    Object.keys(json),
-    "choices:",
-    JSON.stringify(json.choices).slice(0, 300),
-  );
   // Try multiple paths to extract content
   let content: string | null = null;
   const msg = json.choices?.[0]?.message;
@@ -155,20 +146,15 @@ async function liveSuggestCvChanges(
   } else if (typeof msg === "string") {
     content = msg;
   } else if (msg?.reasoning_content && !msg.content) {
-    // Reasoning model (e.g. DeepSeek) that exhausted tokens before
-    // writing final answer — try to extract JSON from the end of reasoning
-    console.error("[cv-suggestions] content empty, falling back to reasoning_content tail");
+    // Reasoning model that exhausted tokens before writing final answer
     const tail = msg.reasoning_content.slice(-8000);
     const match = tail.match(/\{[\s\S]*\}/);
     if (match) content = match[0];
   }
 
   if (!content) {
-    console.error("[cv-suggestions] Full response:", JSON.stringify(json).slice(0, 1500));
-    throw new Error("Empty response from LLM — model may have run out of tokens. Try a shorter CV or increase max_tokens.");
+    throw new Error("Empty response from LLM — model may have run out of tokens");
   }
-
-  // Try parsing the content as JSON; if it fails, try extracting JSON block
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
