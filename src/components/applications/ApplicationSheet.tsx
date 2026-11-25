@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { X, XCircle } from "lucide-react";
+import { Loader2, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +40,8 @@ import {
 } from "@/lib/validation";
 import { listCvs } from "@/lib/actions/cvs";
 import type { Cv } from "@/lib/validation";
-export type FileSelection = File | "remove" | undefined;
+import type { FileSelection } from "@/lib/save-application";
+export type { FileSelection };
 
 export interface PrefillData {
   company?: string;
@@ -61,6 +62,23 @@ interface ApplicationSheetProps {
   ) => Promise<void>;
 }
 
+function formValues(
+  editing: Application | null,
+  prefill: PrefillData | undefined,
+): ApplicationInput {
+  return {
+    company: editing?.company ?? prefill?.company ?? "",
+    positionTitle: editing?.position_title ?? prefill?.positionTitle ?? "",
+    jobUrl: editing ? (editing.job_url ?? "") : (prefill?.jobUrl ?? ""),
+    status: editing?.status ?? "Applied",
+    appliedDate: editing?.applied_date ?? new Date().toISOString().slice(0, 10),
+    followUpDate: editing?.follow_up_date ?? "",
+    contactName: editing?.contact_name ?? "",
+    contactEmail: editing?.contact_email ?? "",
+    notes: editing?.notes ?? "",
+  };
+}
+
 export function ApplicationSheet({
   open,
   editing,
@@ -71,17 +89,7 @@ export function ApplicationSheet({
 }: ApplicationSheetProps) {
   const form = useForm<ApplicationInput>({
     resolver: zodResolver(applicationInputSchema),
-    defaultValues: {
-      company: prefill?.company ?? "",
-      positionTitle: prefill?.positionTitle ?? "",
-      jobUrl: prefill?.jobUrl ?? "",
-      status: "Applied",
-      appliedDate: new Date().toISOString().slice(0, 10),
-      followUpDate: "",
-      contactName: "",
-      contactEmail: "",
-      notes: "",
-    },
+    defaultValues: formValues(editing, prefill),
   });
 
   const [cvFile, setCvFile] = useState<FileSelection>(undefined);
@@ -98,23 +106,6 @@ export function ApplicationSheet({
     }
   }, [open]);
 
-  // Apply prefill on open
-  useEffect(() => {
-    if (prefill && open) {
-      form.reset({
-        company: prefill.company ?? "",
-        positionTitle: prefill.positionTitle ?? "",
-        jobUrl: prefill.jobUrl ?? "",
-        status: "Applied",
-        appliedDate: new Date().toISOString().slice(0, 10),
-        followUpDate: "",
-        contactName: "",
-        contactEmail: "",
-        notes: "",
-      });
-    }
-  }, [prefill, open, form]);
-
   const [extraCompanies, setExtraCompanies] = useState<string[]>([]);
   const companyItems: CreatableComboboxItem[] = useMemo(
     () =>
@@ -128,47 +119,33 @@ export function ApplicationSheet({
   useEffect(() => {
     setCvFile(undefined);
     setCoverLetterFile(undefined);
-    if (editing) {
-      form.reset({
-        company: editing.company,
-        positionTitle: editing.position_title,
-        jobUrl: editing.job_url ?? "",
-        status: editing.status,
-        appliedDate: editing.applied_date,
-        followUpDate: editing.follow_up_date ?? "",
-        contactName: editing.contact_name ?? "",
-        contactEmail: editing.contact_email ?? "",
-        notes: editing.notes ?? "",
-      });
-    } else {
-      form.reset({
-        company: "",
-        positionTitle: "",
-        jobUrl: "",
-        status: "Applied",
-        appliedDate: new Date().toISOString().slice(0, 10),
-        followUpDate: "",
-        contactName: "",
-        contactEmail: "",
-        notes: "",
-      });
-    }
-  }, [editing, open, form]);
+    setSelectedCvId("");
+    form.reset(formValues(editing, prefill));
+  }, [editing, prefill, open, form]);
+
+  const isSubmitting = form.formState.isSubmitting;
+  // Closing during a save would hide whether it worked.
+  const dismiss = useCallback(() => {
+    if (!isSubmitting) onClose();
+  }, [isSubmitting, onClose]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") dismiss();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [dismiss]);
   const onSubmit = async (input: ApplicationInput) => {
     const cvId = selectedCvId && selectedCvId !== "__upload" ? selectedCvId : undefined;
-    await onSave(input, { cvFile, coverLetterFile }, cvId);
+    try {
+      await onSave(input, { cvFile, coverLetterFile }, cvId);
+    } catch {
+      toast.error("Could not save the application");
+      return;
+    }
     onClose();
   };
-
-  const isSubmitting = form.formState.isSubmitting;
 
 const MAX_FILE_SIZE = 5_242_880; // 5 MB
 
@@ -308,13 +285,23 @@ function FileUploadField({
 }
 
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="right" className="w-full min-w-[45%] p-0 gap-0">
+    <Sheet open={open} onOpenChange={(o) => !o && dismiss()}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className="w-full min-w-[45%] p-0 gap-0"
+      >
         <SheetHeader className="flex flex-row items-center justify-between px-7 py-5 border-b border-border sticky top-0 bg-card z-10">
           <SheetTitle className="text-lg font-semibold">
             {editing ? "Edit Application" : "New Application"}
           </SheetTitle>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close drawer">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={dismiss}
+            disabled={isSubmitting}
+            aria-label="Close drawer"
+          >
             <X className="size-5" />
           </Button>
         </SheetHeader>
@@ -324,6 +311,7 @@ function FileUploadField({
             onSubmit={form.handleSubmit(onSubmit)}
             className="flex flex-col flex-1 overflow-y-auto px-7 py-7"
           >
+            <fieldset disabled={isSubmitting} className="contents">
             {/* Left + Right columns */}
             <div className="grid grid-cols-2 gap-5">
               <FormField
@@ -447,13 +435,13 @@ function FileUploadField({
               />
             </div>
 
-            {/* Full-width fields */}
+            {/* Contact details side by side, notes across */}
             <div className="grid grid-cols-2 gap-5 mt-5">
               <FormField
                 control={form.control}
                 name="contactName"
                 render={({ field }) => (
-                  <FormItem className="col-span-2">
+                  <FormItem>
                     <FormLabel>Contact Person</FormLabel>
                     <FormControl>
                       <Input
@@ -469,7 +457,7 @@ function FileUploadField({
                 control={form.control}
                 name="contactEmail"
                 render={({ field }) => (
-                  <FormItem className="col-span-2">
+                  <FormItem>
                     <FormLabel>Contact Email</FormLabel>
                     <FormControl>
                       <Input
@@ -490,7 +478,7 @@ function FileUploadField({
                     <FormLabel>Notes</FormLabel>
                     <FormControl>
                       <textarea
-                        className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:border-ring"
+                        className="flex min-h-[160px] w-full disabled:opacity-50 rounded-md border border-input bg-background px-3 py-2 text-sm resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:border-ring"
                         placeholder="Any details worth remembering..."
                         {...field}
                       />
@@ -565,13 +553,15 @@ function FileUploadField({
 
             {/* Actions */}
             <div className="flex justify-end gap-3 mt-8">
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={dismiss} disabled={isSubmitting}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                {editing ? "Save Changes" : "Add Application"}
+                {isSubmitting && <Loader2 className="animate-spin" />}
+                {isSubmitting ? "Saving…" : editing ? "Save Changes" : "Add Application"}
               </Button>
             </div>
+            </fieldset>
           </form>
         </Form>
       </SheetContent>

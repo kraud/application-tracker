@@ -23,6 +23,9 @@ import { MetricsBar } from "@/components/metrics/MetricsBar";
 import { DataTable } from "@/components/applications/DataTable";
 import { ApplicationSheet, type FileSelection, type PrefillData } from "@/components/applications/ApplicationSheet";
 import { CustomCvSheet } from "@/components/applications/CustomCvSheet";
+import { ApplicationDetailsDialog } from "@/components/applications/ApplicationDetailsDialog";
+import { useStatusChange } from "@/components/applications/useStatusChange";
+import { saveApplication } from "@/lib/save-application";
 import {
   createApplication,
   updateApplication,
@@ -63,10 +66,13 @@ export function DashboardClient({
   const [includeArchived, setIncludeArchived] = useState(false);
   const [showSheet, setShowSheet] = useState(false);
   const [editing, setEditing] = useState<Application | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [showWizard, setShowWizard] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const splitRef = useRef<HTMLDivElement>(null);
-   const [prefill, setPrefill] = useState<PrefillData | undefined>(undefined);
+  const [prefill, setPrefill] = useState<PrefillData | undefined>(undefined);
+  // Looked up by id, so the view follows refreshed data.
+  const viewing = initialApps.find((a) => a.id === viewingId) ?? null;
   const companies = useMemo(() => uniqueCompanies(initialApps), [initialApps]);
 
   const companyItems: CreatableComboboxItem[] = useMemo(
@@ -95,6 +101,16 @@ export function DashboardClient({
     setEditing(null);
     setPrefill(undefined);
   }, []);
+
+  const closeView = useCallback(() => setViewingId(null), []);
+
+  const editFromView = useCallback(
+    (app: Application) => {
+      setViewingId(null);
+      openEdit(app);
+    },
+    [openEdit],
+  );
 
   const openWizard = useCallback(() => {
     setShowWizard(true);
@@ -134,72 +150,23 @@ export function DashboardClient({
       selectedCvId?: string,
     ) => {
       const userId = await getCurrentUserId();
-      const paths: {
-        cvFilePath?: string | null;
-        coverLetterFilePath?: string | null;
-      } = {};
-
-      if (editing) {
-        await updateApplication(editing.id, input);
-
-        // Library CV takes precedence over file upload
-        if (selectedCvId) {
-          const path = await copyCvToApplication(selectedCvId, editing.id);
-          paths.cvFilePath = path;
-        }
-
-        for (const [kind, sel] of [
-          ["cv", files.cvFile],
-          ["cover_letter", files.coverLetterFile],
-        ] as const) {
-          const pathKey =
-            kind === "cv" ? "cvFilePath" : "coverLetterFilePath";
-          // Skip CV upload if library CV was selected
-          if (kind === "cv" && selectedCvId) continue;
-          if (sel instanceof File) {
-            const path = await uploadApplicationFile(
-              userId,
-              editing.id,
-              kind,
-              sel,
-            );
-            paths[pathKey] = path;
-          } else if (sel === "remove") {
-            await deleteApplicationFile(userId, editing.id, kind).catch(
-              () => {},
-            );
-            paths[pathKey] = null;
-          }
-        }
-        if (Object.keys(paths).length > 0) {
-          await updateApplication(editing.id, paths);
-        }
-        toast.success("Application updated");
+      const { filesFailed } = await saveApplication(
+        { editingId: editing?.id, input, files, libraryCvId: selectedCvId },
+        {
+          create: createApplication,
+          update: updateApplication,
+          copyLibraryCv: copyCvToApplication,
+          uploadFile: (appId, kind, file) =>
+            uploadApplicationFile(userId, appId, kind, file),
+          removeFile: (appId, kind) => deleteApplicationFile(userId, appId, kind),
+        },
+      );
+      if (filesFailed) {
+        toast.warning(
+          "Application created, but its files could not be attached. Edit it to try again.",
+        );
       } else {
-        const { id } = await createApplication(input);
-
-        // Library CV takes precedence
-        if (selectedCvId) {
-          const path = await copyCvToApplication(selectedCvId, id);
-          paths.cvFilePath = path;
-        }
-
-        for (const [kind, sel] of [
-          ["cv", files.cvFile],
-          ["cover_letter", files.coverLetterFile],
-        ] as const) {
-          const pathKey =
-            kind === "cv" ? "cvFilePath" : "coverLetterFilePath";
-          if (kind === "cv" && selectedCvId) continue;
-          if (sel instanceof File) {
-            const path = await uploadApplicationFile(userId, id, kind, sel);
-            paths[pathKey] = path;
-          }
-        }
-        if (Object.keys(paths).length > 0) {
-          await updateApplication(id, paths);
-        }
-        toast.success("Application created");
+        toast.success(editing ? "Application updated" : "Application created");
       }
       startTransition(() => router.refresh());
     },
@@ -208,20 +175,29 @@ export function DashboardClient({
 
   const handleDelete = useCallback(
     async (id: string) => {
-      await deleteApplication(id);
+      try {
+        await deleteApplication(id);
+      } catch {
+        toast.error("Could not delete the application");
+        return;
+      }
       toast.success("Application deleted");
       startTransition(() => router.refresh());
     },
     [router],
   );
 
-  const handleStatusChange = useCallback(
+  const saveStatus = useCallback(
     async (id: string, status: ApplicationStatus) => {
       await updateApplication(id, { status });
       startTransition(() => router.refresh());
     },
     [router],
   );
+  const reportStatusError = useCallback(() => {
+    toast.error("Could not update the status");
+  }, []);
+  const { savingStatus, changeStatus } = useStatusChange(saveStatus, reportStatusError);
 
   const handleFileClick = useCallback(
     async (appId: string, kind: "cv" | "cover_letter") => {
@@ -353,10 +329,19 @@ export function DashboardClient({
           statusFilter={statusFilter}
           companyFilter={companyFilter}
           includeArchived={includeArchived}
+          savingStatus={savingStatus}
+          onView={setViewingId}
           onEdit={openEdit}
           onDelete={handleDelete}
-          onStatusChange={handleStatusChange}
+          onStatusChange={changeStatus}
           onNew={openNew}
+          onFileClick={handleFileClick}
+        />
+
+        <ApplicationDetailsDialog
+          application={viewing}
+          onClose={closeView}
+          onEdit={editFromView}
           onFileClick={handleFileClick}
         />
 

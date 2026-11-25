@@ -38,7 +38,7 @@ function isCreatableViewItem<T extends CreatableComboboxItem>(
 }
 
 const inputGroupClasses =
-  "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-within:ring-3 focus-within:ring-ring/50 focus-within:border-ring dark:bg-input/30";
+  "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-within:ring-3 focus-within:ring-ring/50 focus-within:border-ring has-[input:disabled]:opacity-50 dark:bg-input/30";
 
 const inputClasses =
   "h-7 min-w-12 flex-1 border-0 bg-transparent p-0 text-sm outline-none placeholder:text-muted-foreground";
@@ -237,7 +237,9 @@ export function CreatableCombobox<
                       className={chipClasses}
                       aria-label={it.label}
                     >
-                      {it.label}
+                      <span className="max-w-[140px] truncate" title={it.label}>
+                        {it.label}
+                      </span>
                       <Combobox.ChipRemove
                         className={chipRemoveClasses}
                         aria-label={`Remove ${it.label}`}

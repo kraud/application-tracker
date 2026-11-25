@@ -8,7 +8,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { FileText, Pencil, Trash2, ArrowUpDown } from "lucide-react";
+import { FileText, Pencil, Trash2, ArrowUpDown, Eye, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/table";
 import { StatusBadge } from "@/components/applications/StatusBadge";
 import { EmptyState } from "@/components/applications/EmptyState";
+import { TruncatedText } from "@/components/applications/TruncatedText";
 import type { Application, ApplicationStatus } from "@/lib/validation";
 interface DataTableProps {
   data: Application[];
@@ -27,8 +28,11 @@ interface DataTableProps {
   statusFilter: string;
   companyFilter: string[];
   includeArchived: boolean;
+  /** Chosen statuses still being saved, by application id. */
+  savingStatus: Record<string, ApplicationStatus>;
+  onView: (id: string) => void;
   onEdit: (app: Application) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => Promise<void>;
   onStatusChange: (id: string, status: ApplicationStatus) => void;
   onNew: () => void;
   onFileClick: (appId: string, kind: "cv" | "cover_letter") => void;
@@ -39,6 +43,8 @@ export function DataTable({
   statusFilter,
   companyFilter,
   includeArchived,
+  savingStatus,
+  onView,
   onEdit,
   onDelete,
   onStatusChange,
@@ -84,7 +90,10 @@ export function DataTable({
           </button>
         ),
         cell: ({ row }) => (
-          <span className="font-medium">{row.getValue("company")}</span>
+          <TruncatedText
+            text={row.original.company}
+            className="max-w-[clamp(8rem,16vw,22rem)] font-medium"
+          />
         ),
       },
       {
@@ -98,7 +107,13 @@ export function DataTable({
             <ArrowUpDown className="size-3" />
           </button>
         ),
-        cell: ({ row }) => row.getValue("position_title"),
+        cell: ({ row }) => (
+          <TruncatedText
+            text={row.original.position_title}
+            className="max-w-[clamp(10rem,24vw,38rem)]"
+            onClick={() => onView(row.original.id)}
+          />
+        ),
       },
       {
         accessorKey: "applied_date",
@@ -128,12 +143,20 @@ export function DataTable({
             <ArrowUpDown className="size-3" />
           </button>
         ),
-        cell: ({ row }) => (
-          <StatusBadge
-            value={row.getValue("status")}
-            onChange={(next) => onStatusChange(row.original.id, next)}
-          />
-        ),
+        cell: ({ row }) => {
+          const { id, company, status } = row.original;
+          const pending = savingStatus[id];
+          return (
+            <StatusBadge
+              label={`Status for ${company}`}
+              value={pending ?? status}
+              saving={pending !== undefined}
+              onChange={(next) => {
+                if (next !== status) onStatusChange(id, next);
+              }}
+            />
+          );
+        },
       },
       {
         id: "files",
@@ -182,6 +205,15 @@ export function DataTable({
             <Button
               variant="ghost"
               size="icon-sm"
+              onClick={() => onView(row.original.id)}
+              title="View"
+              aria-label={`View ${row.original.company} application`}
+            >
+              <Eye className="size-[15px]" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
               onClick={() => onEdit(row.original)}
               title="Edit"
               aria-label={`Edit ${row.original.company} application`}
@@ -194,20 +226,27 @@ export function DataTable({
               className="text-destructive hover:bg-destructive/10"
               onClick={async () => {
                 setDeleting(row.original.id);
-                await onDelete(row.original.id);
-                setDeleting(null);
+                try {
+                  await onDelete(row.original.id);
+                } finally {
+                  setDeleting(null);
+                }
               }}
               disabled={deleting === row.original.id}
               title="Delete"
               aria-label={`Delete ${row.original.company} application`}
             >
-              <Trash2 className="size-[15px]" />
+              {deleting === row.original.id ? (
+                <Loader2 className="size-[15px] animate-spin" />
+              ) : (
+                <Trash2 className="size-[15px]" />
+              )}
             </Button>
           </div>
         ),
       },
     ],
-    [onEdit, onDelete, onStatusChange, onFileClick],
+    [onView, onEdit, onDelete, onStatusChange, onFileClick, savingStatus, deleting],
   );
 
   const table = useReactTable({

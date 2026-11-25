@@ -24,7 +24,7 @@ export function TopNav({ search, onSearch }: TopNavProps) {
 
   return (
     <header className="sticky top-0 z-10 border-b border-border bg-background/94 backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between px-6">
+      <div className="mx-auto flex h-14 max-w-(--page-max-width) items-center justify-between px-6">
         <div className="flex items-center gap-6">
           <span className="text-base font-bold tracking-tight">JobTracker</span>
           <nav className="flex items-center gap-3">
