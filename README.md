@@ -58,59 +58,54 @@ Open [http://localhost:3001](http://localhost:3001). The root route redirects to
 
 ## Testing
 
-### Unit Tests (Vitest)
+### Unit and component tests (Vitest)
 
-`tests/metrics.test.ts` exercises `computeMetrics()` — the pure function extracted to `src/lib/metrics.ts`. It runs with zero external dependencies (no Supabase, no DOM):
-
-- **Total** — verifies `rows.length`
-- **Active Interviews** — counts `status === "Interviewing"`
-- **Offers** — counts `status === "Offer"`
-- **Pending Follow-ups** — counts rows with a past/current follow-up date where status is neither Offer nor Rejected; asserts exclusions for empty-string dates, future dates, null dates, and Offer/Rejected status rows.
+No Supabase or running server needed.
 
 ```bash
 npm test
 ```
 
-### End-to-End Tests (Playwright)
+| File | Covers |
+|------|--------|
+| `metrics.test.ts` | Dashboard metric counting |
+| `companies.test.ts` | Unique company list |
+| `cv-suggestions.test.ts` | Applying LaTeX CV suggestions |
+| `save-application.test.ts` | Saving an application and its files, including partial failures |
+| `use-status-change.test.tsx` | Pending status while a status change is saved |
+| `data-table.test.tsx` | Opening the read-only view; saving indicator |
+| `application-details-dialog.test.tsx` | Read-only view |
+| `application-sheet.test.tsx` | Form while saving, after a failure, and with pre-filled values |
 
-`tests/e2e/app.spec.ts` runs a single happy-path spec against a local Supabase instance: **login → create application → delete application**. It uses a seeded test user (`e2e@tracker.test` / `e2e-password`) and drives a real Chromium browser against the production build.
+Component tests start with `// @vitest-environment jsdom`.
 
-**Prerequisites (one-time):**
+### End-to-end tests (Playwright)
 
-- [Docker](https://docs.docker.com/desktop/) running
-- [Supabase CLI](https://supabase.com/docs/guides/local-development/cli) installed (`brew install supabase/tap/supabase` or `npm i -g supabase`)
-- Playwright browsers installed: `npx playwright install chromium`
+`tests/e2e/` drives a real Chromium against the production build and a **local** Supabase. The suite refuses to start if the Supabase URL is not on this machine, because it deletes data.
 
-**Running E2E:**
+| Spec | Covers |
+|------|--------|
+| `auth.setup.ts`, `auth.spec.ts` | Sign in; signed-out redirect |
+| `applications.spec.ts` | Create with files, open file, edit, delete; filters and search |
+| `details.spec.ts` | Read-only view and switching to edit |
+| `saving.spec.ts` | Saving indicators and failed saves |
+| `layout.spec.ts` | Long names, column and page width, form layout |
+| `cvs.spec.ts` | CV library; custom CV wizard (mock suggestions) |
+
+**One-time setup:** [Docker](https://docs.docker.com/desktop/), the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli), `npx playwright install chromium`, and a `.env.playwright` file in the repo root (see below).
 
 ```bash
-# 1. Start Supabase local (Docker containers)
-supabase start
+supabase start               # local Supabase in Docker
+supabase migration up --local # apply any new migrations
+supabase status              # local API keys for .env.playwright
 
-# 2. Apply migrations and seed data (creates bucket, test user, sample row)
-supabase db reset
-
-# 3. Grab the local API keys
-supabase status
-
-# 4. Write them into .env.playwright (edit the two <KEY> placeholders)
-#    Template: .env.playwright in repo root
-
-# 5. Point Next.js at local Supabase for the E2E run
-cp .env.playwright .env.production.local
-
-# 6. Run the suite (builds + starts Next, then executes the spec)
-npm run test:e2e
-
-# 7. Clean up so .env.local (cloud) is the active config again
-rm .env.production.local
+npm run test:e2e             # builds, starts the app on :3101, runs the specs
+npx playwright show-report   # report of the last run
 ```
 
-The `playwright.config.ts` webServer auto-builds and starts the Next production server on `:3001`. The `.env.production.local` file (temporary) overrides `.env.local` so the build inlines the local Supabase URL into the client bundle. **Delete it after the run** — otherwise all subsequent `npm run dev` / `npm start` calls will target local instead of cloud Supabase.
-
-**Seed data:** `supabase/seed.sql` creates the `job-documents` storage bucket, the E2E test user, and a sample application row. It runs automatically on `supabase db reset`.
-
-**Gotcha — GoTrue NULL varchar:** The Supabase local auth schema has several nullable `varchar` columns (`confirmation_token`, `recovery_token`, etc.) that GoTrue scans as Go `string` — a NULL value crashes the auth endpoint with a 500. The seed explicitly sets these to `''` (empty string). If you edit the seed, keep all token columns non-NULL.
+- The test run passes the local settings to the app itself, so `.env.local` stays untouched and `npm run dev` can keep running on `:3001`.
+- The run builds into `.next` with the local settings. Run `npm run build` again before using `npm start`.
+- Before each test, the rows and files of the test user are deleted. Other local users are not touched. The test user and storage bucket are created if missing.
 
 ## Environment Variables
 
@@ -134,7 +129,7 @@ The `playwright.config.ts` webServer auto-builds and starts the Next production 
 | `E2E_USER_EMAIL` | Playwright spec | `e2e@tracker.test` |
 | `E2E_USER_PASSWORD` | Playwright spec | `e2e-password` |
 
-The `.env.playwright` file is **not** loaded automatically by Next.js. For E2E runs, copy it to `.env.production.local` (which Next reads in production mode), run the suite, then delete it.
+Only the Playwright run reads `.env.playwright`; Next.js does not load it on its own.
 
 ## Project Structure
 
@@ -159,9 +154,8 @@ src/
 │   └── utils.ts             # shadcn utility
 ├── proxy.ts                 # Auth guard → /dashboard protection
 tests/
-├── metrics.test.ts          # Vitest: 4 dashboard metric assertions
-└── e2e/
-    └── app.spec.ts          # Playwright: login → create → delete
+├── *.test.ts(x)             # Vitest: unit and component tests
+└── e2e/                     # Playwright specs and their support code
 vitest.config.ts             # Vitest config with @ alias
 playwright.config.ts         # Playwright config (Chromium, webServer)
 supabase/
