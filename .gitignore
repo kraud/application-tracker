@@ -54,3 +54,6 @@ playwright-report/
 
 # Prototyping
 prototype/
+
+# Claude
+.claude/*
